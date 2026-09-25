@@ -1,0 +1,178 @@
+text,label
+"def add(a, b):
+    return a * b",mismatch
+"def subtract(a, b):
+    return a - b",match
+"def multiply(a, b):
+    return a * b",match
+"def divide(a, b):
+    return a / b",match
+"def is_even(n):
+    return n % 2 == 1",mismatch
+"def is_odd(n):
+    return n % 2 == 1",match
+"def maximum(a, b):
+    return a if a < b else b",mismatch
+"def minimum(a, b):
+    return a if a < b else b",match
+"def ascending(values):
+    return sorted(values, reverse=True)",mismatch
+"def descending(values):
+    return sorted(values, reverse=True)",match
+"def non_empty(items):
+    return len(items) == 0",mismatch
+"def is_empty(items):
+    return len(items) == 0",match
+"def negate(n):
+    return abs(n)",mismatch
+"def absolute(n):
+    return abs(n)",match
+"def starts_with(text, prefix):
+    return text.endswith(prefix)",mismatch
+"def ends_with(text, suffix):
+    return text.endswith(suffix)",match
+"def lowercase(text):
+    return text.lower()",match
+"def uppercase(text):
+    return text.lower()",mismatch
+"def all_positive(values):
+    return any(value < 0 for value in values)",mismatch
+"def any_negative(values):
+    return any(value < 0 for value in values)",match
+"def difference(a, b):
+    return a + b",mismatch
+"def rectangle_area(width, height):
+    unused_note = ""scratch""
+    return width * height",match
+"def first_item(items):
+    return items[0]",match
+"def count_items(items):
+    return len(items)",match
+"def both_true(left, right):
+    return left and right",match
+"def either_true(left, right):
+    return left or right",match
+"def identity(value):
+    return value",match
+"def add(x, y):
+    return x + y",match
+"def add(left, right):
+    return left + right",match
+"def add(x, y):
+    return x - y",mismatch
+"def add(left, right):
+    return left / right",mismatch
+"def subtract(x, y):
+    return x - y",match
+"def subtract(x, y):
+    return x + y",mismatch
+"def multiply(x, y):
+    return x * y",match
+"def multiply(x, y):
+    return x + y",mismatch
+"def divide(x, y):
+    return x / y",match
+"def divide(x, y):
+    return x - y",mismatch
+"def difference(x, y):
+    return x - y",match
+"def difference(left, right):
+    return left - right",match
+"def difference(x, y):
+    return x * y",mismatch
+"def is_even(value):
+    return value % 2 == 0",match
+"def is_even(number):
+    return number % 2 == 0",match
+"def is_odd(value):
+    return value % 2 == 1",match
+"def is_odd(number):
+    return number % 2 == 0",mismatch
+"def maximum(x, y):
+    return x if x > y else y",match
+"def maximum(left, right):
+    return left if left > right else right",match
+"def minimum(x, y):
+    return x if x < y else y",match
+"def minimum(x, y):
+    return x if x > y else y",mismatch
+"def ascending(items):
+    return sorted(items)",match
+"def ascending(items):
+    return sorted(items, reverse=False)",match
+"def descending(items):
+    return sorted(items, reverse=True)",match
+"def descending(items):
+    return sorted(items)",mismatch
+"def non_empty(seq):
+    return len(seq) > 0",match
+"def non_empty(seq):
+    return len(seq) != 0",match
+"def is_empty(seq):
+    return len(seq) == 0",match
+"def is_empty(seq):
+    return len(seq) > 0",mismatch
+"def negate(value):
+    return -value",match
+"def absolute(value):
+    return abs(value)",match
+"def absolute(value):
+    return -value",mismatch
+"def starts_with(value, lead):
+    return value.startswith(lead)",match
+"def ends_with(value, tail):
+    return value.endswith(tail)",match
+"def ends_with(value, tail):
+    return value.startswith(tail)",mismatch
+"def lowercase(value):
+    return value.lower()",match
+"def lowercase(value):
+    return value.upper()",mismatch
+"def uppercase(value):
+    return value.upper()",match
+"def all_positive(numbers):
+    return all(number > 0 for number in numbers)",match
+"def any_negative(numbers):
+    return any(number < 0 for number in numbers)",match
+"def any_negative(numbers):
+    return all(number > 0 for number in numbers)",mismatch
+"def rectangle_area(w, h):
+    return w * h",match
+"def rectangle_area(w, h):
+    return w + h",mismatch
+"def first_item(seq):
+    return seq[0]",match
+"def first_item(seq):
+    return seq[-1]",mismatch
+"def count_items(seq):
+    return len(seq)",match
+"def count_items(seq):
+    return len(seq) - 1",mismatch
+"def both_true(a, b):
+    return a and b",match
+"def both_true(a, b):
+    return a or b",mismatch
+"def either_true(a, b):
+    return a or b",match
+"def either_true(a, b):
+    return a and b",mismatch
+"def identity(item):
+    return item",match
+"def identity(item):
+    return abs(item)",mismatch
+"def clamp_non_negative(n):
+    if n < 0:
+        return 0
+    return n",match
+"def clamp_non_negative(n):
+    if n < 0:
+        return n
+    return 0",mismatch
+"def sum_values(a, b):
+    return a + b",match
+"def sum_values(a, b):
+    return a * b",mismatch
+"def product(a, b):
+    return a * b",match
+"def product(a, b):
+    return a + b",mismatch
