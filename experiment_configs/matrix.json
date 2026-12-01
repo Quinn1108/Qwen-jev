@@ -1,0 +1,20 @@
+{
+  "description": "Controlled experiments; select and run individually on development data only.",
+  "default_evaluation": "nested_cv",
+  "experiments": [
+    {"id":"E0","backbone":"1.5b","codebook_mode":"text_only","metadata_groups":[],"structured_features":[]},
+    {"id":"E1","backbone":"14b","codebook_mode":"text_only","metadata_groups":[],"structured_features":[]},
+    {"id":"E2","backbone":"14b","codebook_mode":"full_codebook","codebook_path":"codebook/climate_codebook.txt"},
+    {"id":"E3","backbone":"14b","codebook_mode":"text_only","metadata_groups":["geotemporal"]},
+    {"id":"E4","backbone":"14b","codebook_mode":"text_only","metadata_groups":["author"]},
+    {"id":"E5","backbone":"14b","codebook_mode":"text_only","metadata_groups":["quoted"]},
+    {"id":"E6","backbone":"14b","codebook_mode":"text_only","metadata_groups":["conversation_media"]},
+    {"id":"E7","backbone":"14b","codebook_mode":"text_only","metadata_groups":["geotemporal","author","quoted","conversation_media"]},
+    {"id":"E8","backbone":"14b","codebook_mode":"text_only","metadata_groups":[],"structured_features":"configured numeric/categorical fields"},
+    {"id":"E9","backbone":"14b","codebook_mode":"full_codebook","codebook_path":"codebook/climate_codebook.txt","metadata_groups":["geotemporal","author","quoted","conversation_media"]},
+    {"id":"E10","backbone":"14b","codebook_mode":"full_codebook","codebook_path":"codebook/climate_codebook.txt","metadata_groups":["geotemporal","author","quoted","conversation_media"],"structured_features":"configured numeric/categorical fields"},
+    {"id":"E11","backbone":null,"method":"metadata_only_logistic","metadata_groups":[],"structured_features":"configured non-identifier fields"},
+    {"id":"E12","backbone":"14b","pooling":["last_non_padding_token","mean"],"normalize":[false,true],"classifier":["torch_linear","logistic"]},
+    {"id":"E13","selection":"best configuration chosen only from nested development results"}
+  ]
+}

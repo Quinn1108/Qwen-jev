@@ -1,0 +1,289 @@
+TASK
+Classify each tweet into exactly one category:
+- Climate
+- Not Climate
+- Insufficient Context
+
+DEFINITION
+Climate includes tweets substantively addressing climate change, climate impacts, mitigation, adaptation, environmental sustainability, clean energy, conservation, sustainable resource management, or human behavior intended to reduce environmental harm.
+
+Explicit mention of "climate change" is NOT required when environmental relevance is clearly established.
+
+A tweet may discuss multiple topics. Label Climate if at least one substantive topic meets the inclusion criteria, even if other topics are unrelated.
+
+Classify based on the tweet's actual content, not assumed intentions or general associations.
+
+==================================================
+1. CLIMATE: INCLUSION CRITERIA
+==================================================
+
+A. CLIMATE SCIENCE, EMISSIONS, AND POLICY
+
+Include substantive discussion of:
+- Climate change, global warming, climate crisis, climate action, and climate resilience.
+- Greenhouse gases, emissions reduction, decarbonization, carbon neutrality, carbon markets.
+- Climate policies, NDCs, and climate commitments.
+- Climate finance, mitigation, and adaptation.
+
+Explicit climate references are strong evidence, but incidental mentions or event titles alone are insufficient.
+
+B. CLEAN ENERGY AND ENERGY TRANSITION
+
+Include:
+- Explicit renewable or clean energy initiatives, such as solar, wind, and low-carbon power.
+- Energy transition and decarbonization.
+- Electric vehicles and clean transportation.
+- Energy efficiency intended to reduce energy
+  consumption or environmental impacts.
+- Hydroelectric projects when their renewable-energy or environmental role is established.
+- Clean cooking technologies and improved cookstoves when linked to reduced emissions, deforestation, or environmental sustainability.
+
+Exclude:
+- Generic electrification or energy access.
+- National energy infrastructure without an established clean-energy or environmental component.
+- Routine oil and gas business announcements.
+- Generic energy summits or investment meetings without substantive clean-energy discussion.
+
+C. ADAPTATION AND ENVIRONMENTAL RESILIENCE
+
+Include:
+- Climate adaptation and resilience initiatives.
+- Drought-resistant or climate-smart agriculture.
+- Water conservation and sustainable water management.
+- Irrigation, dams, reservoirs, and water harvesting explicitly linked to drought resilience, environmental sustainability, or adaptation.
+- Early warning systems for climate-related hazards when connected to adaptation or risk reduction.
+- Land degradation prevention and restoration.
+
+Exclude:
+- Routine irrigation or water infrastructure.
+- Generic agricultural productivity improvements.
+- Ordinary drinking water provision without an established environmental or adaptation connection.
+- Generic infrastructure development.
+
+D. SUSTAINABLE AGRICULTURE AND HUMAN BEHAVIOR
+
+Include:
+- Explicit green, sustainable, regenerative, or climate-smart agricultural practices.
+- Farming practices intended to conserve resources, protect ecosystems, reduce environmental damage, or adapt to climate change.
+- Environmentally motivated changes in consumption, transportation, energy use, waste management, and resource use.
+- Recycling, waste reduction, pollution prevention, and sustainable consumption when substantively discussed.
+
+Exclude:
+- Generic farming, crop yields, fertilizer
+  distribution, agricultural modernization,
+  and food security without environmental context.
+- Economic or productivity improvements alone.
+- Human behavior changes unrelated to environmental
+  protection or climate adaptation.
+
+E. LAND USE, BIODIVERSITY, AND CONSERVATION
+
+Include:
+- Reforestation, afforestation, and forest restoration.
+- Avoided deforestation and sustainable forestry.
+- Habitat protection and biodiversity conservation.
+- Ecosystem restoration and sustainable land management.
+- Marine conservation and environmentally sustainable
+  blue economy initiatives.
+- Debt-for-nature swaps and conservation financing.
+- Tree planting when connected to environmental
+  restoration, conservation, or sustainability.
+
+Exclude:
+- Ceremonial tree planting without an environmental
+  purpose or substantive conservation discussion.
+- Generic tourism, fishing, or marine trade.
+- Land development without environmental relevance.
+
+F. CLIMATE-RELATED DISASTERS AND RESILIENCE
+
+Include:
+- Extreme weather events explicitly connected to
+  climate change, climate vulnerability, adaptation,
+  or environmental resilience.
+- Climate-related disaster risk reduction policies.
+- Flood, drought, storm, or heat preparedness when
+  substantively addressing climate-related resilience.
+
+Exclude:
+- Routine reporting of floods, storms, landslides,
+  droughts, or other weather events without an
+  established climate or resilience connection.
+- Emergency relief alone.
+- Earthquakes, building collapses, gas explosions,
+  disease outbreaks, and unrelated emergencies.
+
+G. ENVIRONMENTAL DIPLOMACY AND FRAMEWORKS
+
+Include:
+- Substantive climate or environmental negotiations.
+- COP decisions, commitments, and policy outcomes.
+- Environmental agreements and conservation treaties.
+- SDGs and Agenda 2063 when substantively connected
+  to environmental sustainability, clean energy,
+  conservation, or climate resilience.
+- Environmental financing and implementation.
+
+Exclude:
+- Meeting attendance, scheduling, ceremonial remarks,
+  and diplomatic visits without substantive discussion
+  of environmental issues.
+- Generic references to SDGs or development goals.
+- Announcements that only state that a climate-related
+  meeting occurred.
+
+==================================================
+2. NOT CLIMATE: EXCLUSION CRITERIA
+==================================================
+
+Label Not Climate when the tweet's content is clear
+and none of the Climate inclusion criteria apply.
+
+This includes:
+- General politics, elections, and governance.
+- Ordinary diplomatic visits and trade agreements.
+- Routine commercial and corporate announcements.
+- Generic infrastructure and electrification.
+- Agricultural productivity and food security
+  without environmental context.
+- Disaster reporting and humanitarian relief alone.
+- General public health and disease outbreaks.
+- Ceremonial announcements and meeting logistics.
+- Incidental climate-related keywords that do not
+  contribute to the substantive message.
+
+Do not assume climate relevance merely because a
+topic can be associated with climate change.
+
+==================================================
+3. INSUFFICIENT CONTEXT
+==================================================
+
+Use Insufficient Context only when the available
+information is genuinely inadequate to determine
+whether a qualifying environmental topic is present.
+
+Examples:
+- An unexplained initiative or project name.
+- An ambiguous acronym or hashtag.
+- A fragmented tweet whose substantive topic
+  cannot be determined.
+- A statement whose environmental relevance depends
+  on missing context.
+
+Do NOT use this label simply because a tweet:
+- Contains multiple topics.
+- Does not explicitly mention climate change.
+- Discusses generic agriculture, energy, or water
+  infrastructure without environmental context.
+
+If the tweet clearly describes only generic
+development activity, label Not Climate.
+
+Do not use external knowledge to infer unstated
+climate relevance unless external context is
+explicitly provided and permitted.
+
+==================================================
+4. HASHTAG RULES
+==================================================
+
+A. EXPLICIT CLIMATE HASHTAGS
+
+Examples:
+#ClimateChange, #ClimateAction, #GlobalWarming,
+#ClimateCrisis, #ClimateAdaptation.
+
+Treat these as strong indicators of climate relevance
+when meaningfully connected to the tweet's content.
+
+An unrelated hashtag appended to a tweet does not
+automatically establish substantive relevance.
+
+B. ENVIRONMENTAL HASHTAGS
+
+Examples:
+#CleanEnergy, #RenewableEnergy, #Reforestation,
+#BiodiversityConservation, #ClimateSmartAgriculture.
+
+These can establish Climate when their meaning is
+clear and they describe a substantive environmental
+topic in the tweet.
+
+C. CONTEXT-DEPENDENT HASHTAGS
+
+Examples:
+#Sustainability, #GreenGrowth, #FoodSecurity,
+#EnergyAccess, #BlueEconomy, #Mission300.
+
+Do not classify these as Climate automatically.
+Use the tweet's context to determine whether
+environmental relevance is established.
+
+D. AMBIGUOUS HASHTAGS
+
+When the meaning of a hashtag cannot be determined
+and is essential to classification, use
+Insufficient Context.
+
+Do not infer a climate connection solely from
+a hashtag's possible association with environmental
+initiatives.
+
+==================================================
+5. DECISION RULES
+==================================================
+
+RULE 1: SUBSTANTIVE RELEVANCE
+Climate relevance must be part of the tweet's
+meaning, not merely an incidental keyword.
+
+RULE 2: MULTI-TOPIC INCLUSION
+If at least one substantive topic meets the Climate
+criteria, label Climate regardless of other topics.
+
+RULE 3: ENVIRONMENTAL CONNECTION
+Generic energy, agriculture, water, and infrastructure
+projects are not Climate unless a qualifying clean-
+energy, conservation, sustainability, or adaptation
+connection is established.
+
+RULE 4: MEETINGS AND EVENTS
+A climate-related event name alone is insufficient.
+Include tweets describing substantive environmental
+policy, commitments, actions, or outcomes.
+
+RULE 5: UNCERTAINTY
+Use Insufficient Context only when missing information
+prevents a reliable classification.
+
+RULE 6: CONSISTENCY
+Apply the same inclusion and exclusion thresholds
+to all tweets, regardless of country, institution,
+political actor, or project name.
+
+==================================================
+6. CLASSIFICATION PROCEDURE
+==================================================
+
+Step 1:
+Identify the tweet's substantive topics.
+
+Step 2:
+Check whether any substantive topic meets an
+explicit Climate inclusion criterion.
+
+If yes, output Climate.
+
+Step 3:
+If no criterion is met, determine whether the
+tweet's meaning is sufficiently clear.
+
+If the content clearly lacks a qualifying
+environmental connection, output Not Climate.
+
+Step 4:
+If missing or ambiguous context prevents a
+reliable decision, output Insufficient Context.
+
+Return exactly one classification label.

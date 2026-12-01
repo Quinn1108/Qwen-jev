@@ -1,259 +1,281 @@
-"""Load the Qwen backbone and attach a two-class JEV head.
+"""Frozen Qwen feature extractor and a small climate classification head."""
+from __future__ import annotations
 
-The language-model head stays on disk and is never loaded.
-Only the new score layer is trained, then saved on its own.
-"""
-
-# Build the artifacts path from this file's location.
+import hashlib
+import json
+import os
 from pathlib import Path
 
-# Hub id of the small Qwen checkpoint this tutorial builds on.
-# The first run downloads it. Later runs reuse the Hugging Face cache.
-MODEL_ID = "Qwen/Qwen2.5-Coder-1.5B-Instruct"
-
-# Put your own Hugging Face cache folder here, or leave this as None.
-# None uses the standard cache on whatever machine runs the scripts.
-CACHE_DIR = None
-
-# Tensors for the score layer, the pooling index, and the saved head.
 import torch
-# Base class for the wrapper around the frozen backbone and the new head.
 from torch import nn
-# Load the cached config, tokenizer, and Qwen2 stack without its language-model head.
 from transformers import AutoConfig, AutoModel, AutoTokenizer
 
-# Class 0 means the function name agrees with its body.
-# Class 1 means the name and the body disagree.
-LABELS = ("match", "mismatch")
-
-# Function snippets in this tutorial are far shorter than the model context.
-# Truncation at this length keeps the batches small and the last token meaningful.
+MODEL_IDS = {
+    "1.5b": "Qwen/Qwen2.5-1.5B-Instruct",
+    "14b": "Qwen/Qwen2.5-14B-Instruct",
+}
+MODEL_ID = os.environ.get("QWEN_MODEL_ID", MODEL_IDS["1.5b"])
+MODEL_REVISION = "main"
+CACHE_DIR = None
+LABELS = ("non-climate", "climate", "not sufficient context to determine")
 MAX_LENGTH = 192
-
-# Directory that holds the trained score layer, next to these scripts.
-# The path is anchored to this file so the working directory does not matter.
 ROOT = Path(__file__).resolve().parent
-
-# File that stores only the classification head, not the 1.5B backbone.
-# Training writes it and the checker reads it.
-HEAD_PATH = ROOT / "artifacts" / "jev_head.pt"
+def model_slug(model_id=MODEL_ID):
+    return "qwen2.5-14b" if "14B" in model_id else "qwen2.5-1.5b"
 
 
-# Extra loader arguments. CACHE_DIR is included only when a reader set one.
+HEAD_PATH = ROOT / "artifacts" / model_slug() / "climate_head.pt"
+POOLING = "last_non_padding_token"
+
+
 def hub_kwargs():
-    # Start empty so an unset cache folder stays on the default Hugging Face cache.
-    kwargs = {}
-    # A reader who stores weights in a chosen folder assigns that folder to CACHE_DIR.
-    if CACHE_DIR:
-        # Pass that folder through. None and an empty string leave the default cache alone.
-        kwargs["cache_dir"] = CACHE_DIR
-    # Hand the arguments to every from_pretrained call in this file.
-    return kwargs
+    return {"cache_dir": CACHE_DIR} if CACHE_DIR else {}
 
 
-# Load and configure the tokenizer paired with the cached Coder checkpoint.
-def load_tokenizer():
-    # Download the tokenizer on first use, or read it from CACHE_DIR when that is set.
-    tokenizer = AutoTokenizer.from_pretrained(
-        # The same Hub id used for the backbone, so the vocab stays paired with it.
-        MODEL_ID,
-        # Cache folder only when CACHE_DIR names one. Otherwise the default cache is used.
-        **hub_kwargs(),
-        # Close the load. The cache folder is included only when CACHE_DIR is set.
-    )
-    # Pooling uses the last real token, which is only well-defined with right padding.
-    # Qwen generation often pads on the left, so the classification path overrides that.
+def resolve_dtype(name, device):
+    choices = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
+    if name == "auto":
+        if device.type == "cuda":
+            # Never silently allocate a 14B CUDA backbone in FP32. Prefer BF16
+            # when supported and otherwise use FP16; HPC wrappers require an
+            # explicit dtype so this fallback is only for non-HPC convenience.
+            return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        return torch.float32
+    if name not in choices:
+        raise ValueError(f"Unsupported dtype {name}; choose auto, bf16, fp16, or fp32")
+    if name == "bf16" and device.type == "cuda" and not torch.cuda.is_bf16_supported():
+        raise ValueError("Selected CUDA device does not report BF16 support")
+    if device.type == "cpu" and name in {"bf16", "fp16"}:
+        raise ValueError("Use fp32 on CPU for compatibility")
+    return choices[name]
+
+
+def load_tokenizer(model_id=MODEL_ID, revision=MODEL_REVISION, local_files_only=False):
+    tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision, local_files_only=local_files_only, **hub_kwargs())
     tokenizer.padding_side = "right"
-    # A pad id is required once a batch mixes functions of different lengths.
-    # This checkpoint already defines one; the assignment covers a missing pad id.
-    tokenizer.pad_token = tokenizer.pad_token or tokenizer.eos_token
-    # Hand the configured tokenizer back to training and to the file checker.
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
     return tokenizer
 
 
-# Load the transformer stack in the requested dtype and leave lm_head unread.
-def load_backbone(dtype):
-    # Read the config before any layer is constructed so one field can be cleared first.
-    # A missing file is downloaded. A file already in the cache is reused.
+def load_backbone(dtype=torch.float32, local_files_only=False, model_id=MODEL_ID, revision=MODEL_REVISION):
     config = AutoConfig.from_pretrained(
-        # Same Hub id as the weights.
-        MODEL_ID,
-        # Same optional cache folder as the tokenizer load.
-        **hub_kwargs(),
-        # Close the load. The cache folder is included only when CACHE_DIR is set.
+        model_id, revision=revision, local_files_only=local_files_only, **hub_kwargs()
     )
-    # The checkpoint stores a window width even though sliding-window attention is off.
-    # Clearing it keeps full attention on short functions and skips a startup warning.
-    config.sliding_window = None
-    # AutoModel builds Qwen2Model, the stack of transformer blocks, and skips lm_head.
-    # The checkpoint still stores the word-guessing head; those tensors are unused here.
+    if hasattr(config, "sliding_window"):
+        config.sliding_window = None
+    if hasattr(config, "use_cache"):
+        config.use_cache = False
     backbone = AutoModel.from_pretrained(
-        # Identify the Coder checkpoint by its Hub id.
-        MODEL_ID,
-        # bf16 on GPU keeps the frozen 1.5B stack near 3GB.
-        # The caller passes float32 when the run is on CPU.
-        torch_dtype=dtype,
-        # Use the edited config so layers are built without the window warning.
-        config=config,
-        # Same optional cache folder as the config load.
-        **hub_kwargs(),
-        # Close the load. The cache folder is included only when CACHE_DIR is set.
+        model_id, revision=revision, config=config, torch_dtype=dtype,
+        local_files_only=local_files_only, low_cpu_mem_usage=True, **hub_kwargs()
     )
-    # The backbone is a feature extractor for the new head, so it must not train.
-    # Dropout is already zero in this config; eval mode keeps it that way.
     backbone.eval()
-    # Return the frozen language stack to the wrapper that owns the score layer.
     return backbone
 
 
-# Frozen Qwen stack plus a linear head that scores match against mismatch.
 class JevModel(nn.Module):
-    # Wrap the frozen Qwen stack and a freshly created linear classification head.
-    def __init__(self, backbone):
-        # Register this wrapper as a normal PyTorch module before attaching submodules.
+    """Frozen backbone with a trainable two-logit linear head."""
+    def __init__(self, backbone, labels=LABELS, pooling_strategy=POOLING,
+                 normalize_embeddings=False, model_id=MODEL_ID, revision=MODEL_REVISION):
         super().__init__()
-        # Keep the transformer stack as a child module so device moves include it.
         self.backbone = backbone
-        # Stop autograd from storing a backward graph through 28 transformer layers.
-        # The head still receives a detached vector and can train on its own.
+        self.labels = tuple(labels)
+        self.pooling_strategy = pooling_strategy
+        self.normalize_embeddings = normalize_embeddings
+        self.backbone_id = model_id
+        # Prefer the immutable Hub commit hash resolved by Transformers when present.
+        self.backbone_revision = getattr(backbone.config, "_commit_hash", None) or revision
+        self.input_config = {}
         for parameter in self.backbone.parameters():
-            # Each backbone tensor is frozen, including norms and attention projections.
-            parameter.requires_grad = False
-        # The score layer maps the last-token vector onto match and mismatch.
-        # Its width is the backbone hidden size, 1536 for this 1.5B checkpoint.
-        self.score = nn.Linear(backbone.config.hidden_size, len(LABELS))
+            parameter.requires_grad_(False)
+        hidden_size = getattr(backbone.config, "hidden_size", None)
+        if hidden_size is None:
+            hidden_size = getattr(backbone.config, "d_model", None)
+        if hidden_size is None:
+            raise ValueError("Backbone config must expose hidden_size or d_model")
+        self.score = nn.Linear(hidden_size, len(self.labels))
 
-    # Pool the last real token and project it to two class logits.
-    def forward(self, input_ids, attention_mask):
-        # Stay in eval so a later module.train() call cannot turn backbone dropout on.
-        # This config has zero dropout, and eval mode keeps the extractor stable.
+    def train(self, mode=True):
+        super().train(mode)
         self.backbone.eval()
-        # Run the frozen stack without building a backward graph.
-        # The score layer below is outside this block, so its weights still receive gradients.
+        return self
+
+    def extract_features(self, input_ids, attention_mask):
+        """Return deterministic float32 last-real-token embeddings."""
+        self.backbone.eval()
         with torch.no_grad():
-            # One forward pass over the whole function. No tokens are generated.
             outputs = self.backbone(
-                # Token ids for one padded batch of function source.
-                input_ids=input_ids,
-                # Mask that marks real tokens as 1 and right-padding as 0.
-                attention_mask=attention_mask,
-                # Classification does not need the key-value cache used by generation.
-                use_cache=False,
-                # Ask for an object with last_hidden_state rather than a plain tuple.
-                return_dict=True,
-                # Close the backbone call. The returned object holds last_hidden_state.
+                input_ids=input_ids, attention_mask=attention_mask,
+                use_cache=False, return_dict=True,
             )
-            # Take the hidden states at every token, shape (batch, sequence, hidden).
             hidden = outputs.last_hidden_state
-            # The causal model has mixed the entire function into the last real token.
-            # With right padding, that index is one less than the count of mask ones.
-            positions = attention_mask.sum(dim=1) - 1
-            # Guard an empty mask so the index stays inside the sequence.
-            positions = positions.clamp(min=0).long()
-            # Build a row index so each example gathers its own last real token.
-            rows = torch.arange(hidden.size(0), device=hidden.device)
-            # Gather one vector per function. This is the input to the new head.
-            pooled = hidden[rows, positions]
-        # Cast to float32 so the small head trains in a stable dtype.
-        # The backbone may be bf16; the cast detaches nothing extra beyond the no_grad block.
-        pooled = pooled.float()
-        # Project the pooled vector to two logits: match, then mismatch.
-        return self.score(pooled)
+            mask = attention_mask.to(hidden.dtype).unsqueeze(-1)
+            if self.pooling_strategy in ("last", "last_non_padding_token"):
+                positions = torch.arange(attention_mask.size(1), device=attention_mask.device)
+                positions = positions.unsqueeze(0).expand_as(attention_mask)
+                last_positions = positions.masked_fill(attention_mask == 0, -1).max(dim=1).values.clamp(min=0)
+                rows = torch.arange(hidden.size(0), device=hidden.device)
+                pooled = hidden[rows, last_positions]
+            elif self.pooling_strategy == "mean":
+                pooled = (hidden * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1)
+            else:
+                raise ValueError(f"Unsupported pooling strategy {self.pooling_strategy}")
+            pooled = pooled.float()
+            return nn.functional.normalize(pooled, p=2, dim=-1) if self.normalize_embeddings else pooled
+
+    def classify_features(self, features):
+        return self.score(features.float())
+
+    def forward(self, input_ids, attention_mask):
+        return self.classify_features(self.extract_features(input_ids, attention_mask))
 
 
-# Assemble a tokenizer and a head-equipped model on the requested device.
-def build_jev(device):
-    # GPU runs the frozen stack in bf16. CPU runs it in float32.
-    dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
-    # Load the paired tokenizer from the same cached checkpoint.
-    tokenizer = load_tokenizer()
-    # Load the transformer stack without the language-model head.
-    backbone = load_backbone(dtype)
-    # Attach a new, randomly initialized score layer on that stack.
-    model = JevModel(backbone)
-    # Move both the frozen stack and the score layer onto the chosen device.
-    # Dtypes stay as they were: bf16 backbone, float32 score.
-    model.to(device)
-    # Return the pair every script needs for a forward pass.
+def build_jev(device, dtype=None, local_files_only=False, labels=LABELS, model_id=MODEL_ID,
+              revision=MODEL_REVISION, pooling_strategy=POOLING, normalize_embeddings=False):
+    if dtype is None:
+        dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
+    tokenizer = load_tokenizer(model_id=model_id, revision=revision, local_files_only=local_files_only)
+    backbone = load_backbone(dtype=dtype, local_files_only=local_files_only, model_id=model_id, revision=revision)
+    model = JevModel(backbone, labels=labels, pooling_strategy=pooling_strategy,
+                     normalize_embeddings=normalize_embeddings, model_id=model_id, revision=revision).to(device)
     return tokenizer, model
 
 
-# Tokenize function strings the same way during training and checking.
-def encode(tokenizer, texts, device):
-    # Turn function source strings into a right-padded batch of token ids.
-    # Truncation applies the shared MAX_LENGTH cap used by training and checking.
-    encoded = tokenizer(
-        # One string per function, already stripped of surrounding blank lines.
-        texts,
-        # Pad this batch to its longest function so the tensors are rectangular.
-        padding=True,
-        # Cut any outlier that exceeds the tutorial's fixed context.
-        truncation=True,
-        # Shared cap so train and check tokenize a function the same way.
-        max_length=MAX_LENGTH,
-        # Ask the tokenizer for PyTorch tensors rather than Python lists.
-        return_tensors="pt",
-        # Close the tokenizer call. The dict holds input_ids and attention_mask.
-    )
-    # Move token ids onto the same device as the backbone.
-    input_ids = encoded["input_ids"].to(device)
-    # Move the padding mask with them. Pooling reads this mask.
-    attention_mask = encoded["attention_mask"].to(device)
-    # Hand back the two tensors the forward pass requires.
-    return input_ids, attention_mask
+def encode(tokenizer, texts, device, max_length=MAX_LENGTH):
+    marker = "Primary social media post:\n"
+    sequences = []
+    for text in texts:
+        if marker not in text:
+            encoded = tokenizer(text, truncation=True, max_length=max_length,
+                                add_special_tokens=True, return_attention_mask=False)
+            sequences.append(encoded["input_ids"])
+            continue
+        prefix, primary = text.rsplit(marker, 1)
+        prefix_ids = tokenizer(prefix, add_special_tokens=False, return_attention_mask=False)["input_ids"] if prefix else []
+        header_ids = tokenizer(marker, add_special_tokens=False, return_attention_mask=False)["input_ids"]
+        primary_ids = tokenizer(primary, add_special_tokens=False, return_attention_mask=False)["input_ids"]
+        specials = tokenizer.num_special_tokens_to_add(pair=False) if hasattr(tokenizer, "num_special_tokens_to_add") else 2
+        available = max_length - specials
+        if available <= 0: raise ValueError("max_length is too small for the tokenizer's special tokens")
+        if len(header_ids) + len(primary_ids) > available:
+            # Preserve the post body first. The prompt marker is only retained if space allows.
+            keep_header = min(len(header_ids), max(0, available // 32))
+            body_budget = available - keep_header
+            sequence = header_ids[:keep_header] + primary_ids[:body_budget]
+        else:
+            context_budget = max(0, available - len(header_ids) - len(primary_ids))
+            sequence = prefix_ids[:context_budget] + header_ids + primary_ids
+        if hasattr(tokenizer, "build_inputs_with_special_tokens"):
+            sequence = tokenizer.build_inputs_with_special_tokens(sequence)
+        sequences.append(sequence)
+    encoded = tokenizer.pad([{"input_ids": ids} for ids in sequences], padding=True, return_tensors="pt")
+    return encoded["input_ids"].to(device), encoded["attention_mask"].to(device)
 
 
-# Score each function string and return its label with a confidence.
-def predict(model, tokenizer, texts):
-    # An empty file has no functions, so skip the model and return no rows.
+def count_truncated(tokenizer, texts, max_length):
+    counts = tokenizer(list(texts), padding=False, truncation=False, add_special_tokens=True)["input_ids"]
+    return sum(len(ids) > max_length for ids in counts)
+
+
+def predict(model, tokenizer, texts, batch_size=32, max_length=MAX_LENGTH):
     if not texts:
-        # The caller prints a header and exits cleanly on this empty list.
         return []
-    # Read the device from the score layer, which train and check both place explicitly.
     device = model.score.weight.device
-    # Collect (label, confidence) in the same order as the input strings.
     results = []
-    # Score a handful of functions at a time so a long module does not become one giant batch.
-    step = 8
-    # Inference never needs gradients, including through the score layer.
+    model.eval()
     with torch.no_grad():
-        # Walk the texts in fixed-size windows.
-        for start in range(0, len(texts), step):
-            # Slice the next window of function source strings.
-            chunk = texts[start:start + step]
-            # Tokenize that window on the model device.
-            input_ids, attention_mask = encode(tokenizer, chunk, device)
-            # Logits has one row per function and one column per label.
-            logits = model(input_ids, attention_mask)
-            # Convert logits to probabilities that sum to 1 across the two labels.
-            probabilities = torch.softmax(logits, dim=-1)
-            # Confidence is the probability of the chosen label, not a calibrated percentage.
-            confidence, index = probabilities.max(dim=-1)
-            # Pair each chosen class id with its probability.
-            for label_index, score in zip(index.tolist(), confidence.tolist()):
-                # Store the string label from LABELS so callers do not handle raw ids.
-                results.append((LABELS[label_index], score))
-    # Return one result per input function, in order.
+        for start in range(0, len(texts), batch_size):
+            ids, mask = encode(tokenizer, texts[start:start + batch_size], device, max_length)
+            probs = model(ids, mask).softmax(dim=-1)
+            conf, indices = probs.max(dim=-1)
+            for p, c, i in zip(probs.cpu(), conf.cpu(), indices.cpu()):
+                label_to_probability = {label: float(p[j]) for j, label in enumerate(model.labels)}
+                results.append({
+                    "predicted_label": model.labels[int(i)],
+                    "confidence": float(c),
+                    "climate_probability": label_to_probability.get("climate", 0.0),
+                    "non_climate_probability": label_to_probability.get("non-climate", 0.0),
+                    "not_sufficient_context_probability": label_to_probability.get(
+                        "not sufficient context to determine", 0.0
+                    ),
+                })
     return results
 
 
-# Write the score-layer tensors to disk without copying the backbone.
-def save_head(model, path):
-    # Create the artifacts directory the first time a head is saved.
+def cache_metadata(tokenizer, max_length, dataset_fingerprint, preprocessing="identity", *, model_id=MODEL_ID,
+                   revision=MODEL_REVISION, dtype=None, pooling=POOLING, normalization=False,
+                   codebook_text=None, metadata_config=None):
+    tok_cfg = {
+        "name_or_path": getattr(tokenizer, "name_or_path", MODEL_ID),
+        "padding_side": tokenizer.padding_side,
+        "pad_token_id": tokenizer.pad_token_id,
+        "truncation_side": tokenizer.truncation_side,
+    }
+    return {
+        "backbone_checkpoint": model_id, "backbone_revision": revision,
+        "model_dtype": str(dtype) if dtype is not None else None,
+        "transformers_version": __import__("transformers").__version__,
+        "tokenizer_configuration": tok_cfg, "max_token_length": max_length,
+        "tokenizers_version": __import__("tokenizers").__version__,
+        "pooling_strategy": pooling, "normalization": normalization,
+        "dataset_content_fingerprint": dataset_fingerprint,
+        "codebook_fingerprint": hashlib.sha256((codebook_text or "").encode("utf-8")).hexdigest(),
+        "semantic_metadata_config": metadata_config or {},
+        "input_preprocessing": preprocessing,
+    }
+
+
+def fingerprint_texts(texts):
+    payload = json.dumps(list(texts), ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def save_head(model, path=HEAD_PATH):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Persist only the linear layer. The backbone remains in the Hub cache.
-    torch.save(model.score.state_dict(), path)
+    torch.save({"labels": list(getattr(model, "labels", LABELS)),
+                "backbone_id": getattr(model, "backbone_id", MODEL_ID),
+                "backbone_revision": getattr(model, "backbone_revision", MODEL_REVISION),
+                "input_config": getattr(model, "input_config", {}),
+                "state_dict": model.score.state_dict()}, path)
 
 
-# Copy a trained score layer into a freshly built model.
-def load_head(model, path):
-    # Refuse a check run that has not trained a head yet.
+def read_head_metadata(path):
+    """Read checkpoint settings before loading a backbone for inference."""
+    path = Path(path)
     if not path.is_file():
-        # Tell the reader the one command that produces the missing file.
-        raise SystemExit(f"Missing {path}. Train it with: python train.py")
-    # Load the tensor dict onto the device where the fresh score layer already sits.
-    state = torch.load(path, map_location=model.score.weight.device, weights_only=True)
-    # Copy the trained weights into the newly attached head.
+        raise FileNotFoundError(f"Missing classification head: {path}")
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    if "state_dict" not in checkpoint or "backbone_id" not in checkpoint:
+        raise ValueError("Legacy head checkpoint lacks backbone/label metadata; retrain before inference")
+    return {key: checkpoint.get(key) for key in
+            ("labels", "backbone_id", "backbone_revision", "input_config")}
+
+
+def load_head(model, path=HEAD_PATH):
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing classification head: {path}")
+    checkpoint = torch.load(path, map_location=model.score.weight.device, weights_only=True)
+    if "state_dict" in checkpoint:
+        if "backbone_id" not in checkpoint:
+            raise ValueError("Head checkpoint does not record its backbone; retrain or explicitly migrate it before use")
+        checkpoint_backbone = checkpoint["backbone_id"]
+        if checkpoint_backbone != model.backbone_id:
+            raise ValueError(f"Head expects {checkpoint_backbone}, model is {model.backbone_id}; refusing incompatible weights")
+        checkpoint_revision = checkpoint.get("backbone_revision")
+        if checkpoint_revision and checkpoint_revision != model.backbone_revision:
+            raise ValueError(f"Head expects backbone revision {checkpoint_revision}, model is {model.backbone_revision}")
+        labels = tuple(checkpoint["labels"])
+        state = checkpoint["state_dict"]
+        if labels != model.labels:
+            model.labels = labels
+            model.score = nn.Linear(model.score.in_features, len(labels)).to(
+                device=model.score.weight.device, dtype=model.score.weight.dtype
+            )
+    else:
+        raise ValueError("Legacy head checkpoint has no label/backbone metadata; refusing unsafe reuse")
     model.score.load_state_dict(state)
-    # Return the same module so the caller can run it immediately.
+    model.input_config = checkpoint.get("input_config", {})
     return model

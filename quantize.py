@@ -1,8 +1,7 @@
 """Shrink the frozen Qwen backbone with dynamic int8 quantization.
 
-Training and name checking keep the ordinary backbone so their results stay stable.
-Run this after train.py when you want a smaller copy of that backbone in memory.
-Dynamic quantization here is a CPU step. It packs the large linear layers as int8.
+This legacy optional utility is retained for compatibility. Quantization is outside
+the climate baseline workflow and does not write or replace model artifacts.
 """
 
 # Integer type used for the packed linear weights.
@@ -59,16 +58,16 @@ def main():
     # The second line is the compressed size.
     print(f"backbone after  {after / 1e9:.2f} GB")
     # One short forward pass proves the packed backbone still feeds the trained head.
-    encoded = tokenizer("def add(a, b):\n    return a * b", return_tensors="pt")
-    # Score that function. The head itself is not quantized.
+    encoded = tokenizer("Climate change is affecting coastal communities.", return_tensors="pt")
+    # Score a social post. The head itself is not quantized.
     scores = model(encoded["input_ids"], encoded["attention_mask"])
     # Turn the two raw scores into probabilities so the printed label is readable.
     probabilities = torch.softmax(scores, dim=-1)
     # The chosen label is the larger of the two probabilities.
     confidence, index = probabilities.max(dim=-1)
-    # Name that label from the shared match / mismatch list.
+    # Name that label from the shared climate label list.
     label = LABELS[index.item()]
-    # Show that a known mismatch is still recognized after packing.
+    # Show the selected climate class and its uncalibrated confidence.
     print(f"{label} {confidence.item():.2f}")
 
 

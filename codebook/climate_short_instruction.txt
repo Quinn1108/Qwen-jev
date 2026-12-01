@@ -1,0 +1,8 @@
+TASK
+Classify each tweet into exactly one category:
+- Climate
+- Not Climate
+- Insufficient Context
+
+DEFINITION
+Climate includes tweets substantively addressing climate change, climate impacts, mitigation, adaptation, environmental sustainability, clean energy, conservation, sustainable resource management, or human behavior intended to reduce environmental harm.
